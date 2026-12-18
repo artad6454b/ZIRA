@@ -11,6 +11,18 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Extract ZIRA ZIP
+        run: |
+          unzip -q ZIRA_Beta_0.1.0_with_auto_build-2.zip -d extracted
+          PUBSPEC=$(find extracted -name pubspec.yaml -print -quit)
+          if [ -z "$PUBSPEC" ]; then
+            echo "pubspec.yaml not found!"
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$PUBSPEC")"
+          echo "PROJECT_DIR=$GITHUB_WORKSPACE/$PROJECT_DIR" >> "$GITHUB_ENV"
+          test -d "$PROJECT_DIR/lib"
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
@@ -22,13 +34,23 @@ jobs:
         with:
           channel: stable
 
-      - name: Build APK
+      - name: Prepare Android
         run: |
-          flutter pub get
-          flutter build apk --release
+          cd "$PROJECT_DIR"
+          sed -i "s/>=3.3.0 4.0.0/>=3.3.0 <4.0.0/" pubspec.yaml
+          rm -rf android
+          flutter create --platforms=android --org com.zira --project-name app .
+
+      - name: Get Dependencies
+        run: flutter pub get
+        working-directory: ${{ env.PROJECT_DIR }}
+
+      - name: Build APK
+        run: flutter build apk --release
+        working-directory: ${{ env.PROJECT_DIR }}
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: ZIRA-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
